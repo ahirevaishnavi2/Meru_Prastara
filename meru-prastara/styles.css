@@ -1,0 +1,66 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background: #1e1b4b;
+  color: #ffffff;
+  -webkit-tap-highlight-color: transparent;
+}
+.screen { display: none; min-height: 100%; }
+.screen.active { display: flex; }
+
+/* Entry screen */
+#entry {
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px 24px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.brand { color: #d8b25a; letter-spacing: 2px; font-size: 14px; text-transform: uppercase; margin: 0 0 6px; }
+h1 { font-size: 32px; margin: 0 0 4px; }
+.sub { color: #c9c5ee; margin: 0 0 28px; }
+label { display: block; font-size: 16px; margin: 18px 0 6px; color: #e8e6fb; }
+input[type="number"] {
+  width: 100%;
+  font-size: 28px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 2px solid #d8b25a;
+  background: #ffffff;
+  color: #1e1b4b;
+}
+.hint { font-size: 14px; color: #c9c5ee; margin: 6px 0 0; }
+button {
+  font-size: 20px;
+  font-weight: 700;
+  border: 0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+}
+#go { width: 100%; margin-top: 28px; background: #d8b25a; color: #1e1b4b; }
+#error { color: #ff9aa8; min-height: 24px; margin: 12px 0 0; font-size: 16px; }
+
+/* Waiting + colour screens */
+#wait, #colour { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#wait { padding: 24px; }
+#wait .big { font-size: 64px; font-weight: 700; margin: 10px 0; }
+#wait .who { color: #d8b25a; font-size: 22px; }
+#colour { position: fixed; inset: 0; z-index: 10; }
+#corner {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  transition: opacity 0.4s;
+}
+#corner.hidden { opacity: 0; pointer-events: none; }
+#change { font-size: 16px; padding: 10px 14px; background: #ffffff; color: #1e1b4b; }

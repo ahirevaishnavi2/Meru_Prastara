@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meru Prastara: organiser</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 24px; background: #f3f1fb; color: #1e1b4b; }
+    h1 { color: #3b2d8a; margin: 0 0 4px; }
+    h2 { color: #3b2d8a; margin: 28px 0 8px; font-size: 20px; }
+    .card { background: #fff; border: 2px solid #d8b25a; border-radius: 16px; padding: 20px; max-width: 980px; margin-bottom: 20px; }
+    label { margin-right: 8px; }
+    input[type=number] { font-size: 18px; width: 90px; padding: 6px 8px; margin-right: 16px; }
+    button { font-size: 16px; font-weight: 700; background: #3b2d8a; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+    canvas { max-width: 100%; background: #1e1b4b; border-radius: 12px; display: block; margin-top: 12px; }
+    .stat { display: inline-block; margin-right: 24px; font-size: 18px; }
+    .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; margin-right: 6px; vertical-align: middle; }
+    #link { width: 100%; font-size: 15px; padding: 8px; margin: 8px 0; }
+    #qr { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Organiser</h1>
+  <p>Preview the pattern the crowd should form, then make a countdown link for everyone.</p>
+
+  <div class="card">
+    <h2 style="margin-top:0">Expected pattern</h2>
+    <label for="rows">Rows</label>
+    <input id="rows" type="number" min="1" max="120" value="43">
+    <button id="draw" type="button">Draw</button>
+    <p>
+      <span class="stat">Participants: <b id="total"></b></span>
+      <span class="stat"><span class="dot" id="oddDot"></span>Yellow (odd): <b id="odd"></b></span>
+      <span class="stat"><span class="dot" id="evenDot"></span>Red (even): <b id="even"></b></span>
+    </p>
+    <canvas id="canvas"></canvas>
+    <p>Compare your overhead photo with this picture. Save it with right-click, Save image as.</p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Countdown link</h2>
+    <p>Everyone opens this link, enters their position, and waits. All phones switch colour at the same moment.</p>
+    <label for="secs">Reveal in (seconds)</label>
+    <input id="secs" type="number" min="10" value="300">
+    <button id="make" type="button">Make link</button>
+    <input id="link" type="text" readonly placeholder="Link appears here">
+    <button id="copy" type="button">Copy link</button>
+    <div id="qr"></div>
+    <p>The countdown uses each phone's clock, so phones can differ by a second or two. Without a countdown, the plain link shows colours as soon as a position is entered.</p>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="parity.js"></script>
+  <script>
+    var cfg = window.MERU_CONFIG;
+    var $ = function (id) { return document.getElementById(id); };
+    $("rows").value = cfg.rows;
+    $("oddDot").style.background = cfg.oddColor;
+    $("evenDot").style.background = cfg.evenColor;
+
+    function draw() {
+      var rows = Math.max(1, Math.min(120, parseInt($("rows").value, 10) || cfg.rows));
+      var d = Math.max(8, Math.min(28, Math.floor(940 / rows)));
+      var rowH = d * 0.9;
+      var pad = d;
+      var W = rows * d + pad * 2;
+      var H = rows * rowH + pad * 2;
+      var canvas = $("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      var ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, W, H);
+      for (var r = 1; r <= rows; r++) {
+        for (var p = 1; p <= r; p++) {
+          var x = W / 2 + (p - 1 - (r - 1) / 2) * d;
+          var y = pad + (r - 0.5) * rowH;
+          ctx.beginPath();
+          ctx.arc(x, y, d * 0.42, 0, Math.PI * 2);
+          ctx.fillStyle = Pascal.isOdd(r, p) ? cfg.oddColor : cfg.evenColor;
+          ctx.fill();
+        }
+      }
+      var c = Pascal.counts(rows);
+      $("total").textContent = c.total;
+      $("odd").textContent = c.odd;
+      $("even").textContent = c.even;
+    }
+
+    function makeLink() {
+      var rows = parseInt($("rows").value, 10) || cfg.rows;
+      var secs = Math.max(10, parseInt($("secs").value, 10) || 300);
+      var at = Date.now() + secs * 1000;
+      var url = location.origin + "/?rows=" + rows + "&at=" + at;
+      $("link").value = url;
+      $("qr").innerHTML =
+        '<img alt="QR code for the link" width="220" height="220" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' +
+        encodeURIComponent(url) + '">';
+    }
+
+    $("draw").addEventListener("click", draw);
+    $("make").addEventListener("click", makeLink);
+    $("copy").addEventListener("click", function () {
+      $("link").select();
+      if (navigator.clipboard) navigator.clipboard.writeText($("link").value);
+      else document.execCommand("copy");
+    });
+    draw();
+  </script>
+</body>
+</html>
