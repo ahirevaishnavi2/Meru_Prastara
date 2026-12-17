@@ -13,7 +13,19 @@
     label { margin-right: 8px; }
     input[type=number] { font-size: 18px; width: 90px; padding: 6px 8px; margin-right: 16px; }
     button { font-size: 16px; font-weight: 700; background: #3b2d8a; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
-    canvas { max-width: 100%; background: #1e1b4b; border-radius: 12px; display: block; margin-top: 12px; }
+    #stage { position: relative; margin-top: 12px; background: #1e1b4b; border-radius: 12px; overflow: hidden; }
+    #tri { display: block; width: 100%; height: auto; touch-action: none; }
+    #tri circle { cursor: pointer; }
+    #tri .rowlbl { fill: #8d88c9; font-family: Arial, Helvetica, sans-serif; }
+    #tri .rowlbl.on { fill: #fff; font-weight: 700; }
+    #tri .band { fill: #ffffff; opacity: .07; pointer-events: none; }
+    #tri .ring { fill: none; stroke: #fff; stroke-width: 2; pointer-events: none; }
+    #tip { position: absolute; display: none; pointer-events: none; background: #fff; color: #1e1b4b; border: 2px solid #d8b25a;
+           border-radius: 10px; padding: 8px 12px; font-size: 15px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.35); white-space: nowrap; z-index: 5; }
+    #tip b { font-size: 17px; }
+    #readout { margin: 12px 0 0; padding: 10px 14px; background: #f3f1fb; border-radius: 10px; font-size: 17px; min-height: 44px; }
+    .opts { margin-left: 8px; font-size: 15px; white-space: nowrap; }
+    .row-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 0; }
     .stat { display: inline-block; margin-right: 24px; font-size: 18px; }
     .dot { display: inline-block; width: 14px; height: 14px; border-radius: 7px; margin-right: 6px; vertical-align: middle; }
     #link { width: 100%; font-size: 15px; padding: 8px; margin: 8px 0; }
@@ -25,17 +37,24 @@
   <p>Preview the pattern the crowd should form, then make a countdown link for everyone.</p>
 
   <div class="card">
-    <h2 style="margin-top:0">Expected pattern</h2>
-    <label for="rows">Rows</label>
-    <input id="rows" type="number" min="1" max="120" value="43">
-    <button id="draw" type="button">Draw</button>
+    <h2 style="margin-top:0">Triangle view</h2>
+    <p>Enter the number of rows and press Run. Hover over (or tap) any dot to see its row and position.</p>
+    <div class="row-ctl">
+      <label for="rows">Total rows</label>
+      <input id="rows" type="number" min="1" max="120" value="43">
+      <button id="draw" type="button">Run</button>
+      <label class="opts"><input type="checkbox" id="colourOn" checked> Colour by odd / even</label>
+    </div>
     <p>
       <span class="stat">Participants: <b id="total"></b></span>
       <span class="stat"><span class="dot" id="oddDot"></span>Yellow (odd): <b id="odd"></b></span>
       <span class="stat"><span class="dot" id="evenDot"></span>Red (even): <b id="even"></b></span>
     </p>
-    <canvas id="canvas"></canvas>
-    <p>Compare your overhead photo with this picture. Save it with right-click, Save image as.</p>
+    <div id="stage">
+      <svg id="tri" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Triangle of dots"></svg>
+      <div id="tip"></div>
+    </div>
+    <p id="readout">Hover over a dot to see its row and position.</p>
   </div>
 
   <div class="card">
@@ -59,33 +78,126 @@
     $("oddDot").style.background = cfg.oddColor;
     $("evenDot").style.background = cfg.evenColor;
 
+    var NS = "http://www.w3.org/2000/svg";
+    var NEUTRAL = "#c9c5ee";
+    var geo = null;       // current layout, used by hover
+    var rowLabels = [];
+    var bands = [];
+    var ring = null;
+
+    function el(name, attrs) {
+      var n = document.createElementNS(NS, name);
+      for (var k in attrs) n.setAttribute(k, attrs[k]);
+      return n;
+    }
+
+    function dotColour(r, p) {
+      if (!$("colourOn").checked) return NEUTRAL;
+      return Pascal.isOdd(r, p) ? cfg.oddColor : cfg.evenColor;
+    }
+
     function draw() {
       var rows = Math.max(1, Math.min(120, parseInt($("rows").value, 10) || cfg.rows));
-      var d = Math.max(8, Math.min(28, Math.floor(940 / rows)));
+      $("rows").value = rows;
+      var d = 940 / Math.max(rows, 20);          // spacing between dots
       var rowH = d * 0.9;
+      var gutter = 34;                            // room for row numbers on the left
       var pad = d;
-      var W = rows * d + pad * 2;
+      var W = gutter + rows * d + pad * 2;
       var H = rows * rowH + pad * 2;
-      var canvas = $("canvas");
-      canvas.width = W;
-      canvas.height = H;
-      var ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, W, H);
+      var cx = gutter + pad + (rows * d) / 2;
+      var svg = $("tri");
+      svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      rowLabels = []; bands = []; ring = null;
+      geo = { rows: rows, d: d, rowH: rowH, pad: pad, W: W, H: H, cx: cx };
+
+      var gBands = el("g", {}), gLabels = el("g", {}), gDots = el("g", {});
+      svg.appendChild(gBands); svg.appendChild(gLabels); svg.appendChild(gDots);
+      var fs = Math.max(6, Math.min(13, rowH * 0.75));
+      var step = rows > 60 ? 5 : rows > 30 ? 2 : 1;   // thin out row numbers when crowded
+
       for (var r = 1; r <= rows; r++) {
+        var y = pad + (r - 0.5) * rowH;
+        bands[r] = el("rect", { "class": "band", x: 0, y: y - rowH / 2, width: W, height: rowH, visibility: "hidden" });
+        gBands.appendChild(bands[r]);
+        var t = el("text", { "class": "rowlbl", x: gutter - 6, y: y + fs / 3, "text-anchor": "end", "font-size": fs });
+        t.textContent = (r % step === 0 || r === 1 || r === rows) ? r : "";
+        t.setAttribute("data-r", r);
+        gLabels.appendChild(t);
+        rowLabels[r] = t;
         for (var p = 1; p <= r; p++) {
-          var x = W / 2 + (p - 1 - (r - 1) / 2) * d;
-          var y = pad + (r - 0.5) * rowH;
-          ctx.beginPath();
-          ctx.arc(x, y, d * 0.42, 0, Math.PI * 2);
-          ctx.fillStyle = Pascal.isOdd(r, p) ? cfg.oddColor : cfg.evenColor;
-          ctx.fill();
+          var x = cx + (p - 1 - (r - 1) / 2) * d;
+          var c = el("circle", { cx: x, cy: y, r: d * 0.36, fill: dotColour(r, p) });
+          c.setAttribute("data-r", r);
+          c.setAttribute("data-p", p);
+          gDots.appendChild(c);
         }
       }
-      var c = Pascal.counts(rows);
-      $("total").textContent = c.total;
-      $("odd").textContent = c.odd;
-      $("even").textContent = c.even;
+      ring = el("circle", { "class": "ring", r: d * 0.5, visibility: "hidden" });
+      svg.appendChild(ring);
+
+      var cnt = Pascal.counts(rows);
+      $("total").textContent = cnt.total;
+      $("odd").textContent = cnt.odd;
+      $("even").textContent = cnt.even;
+      $("readout").textContent = "Hover over a dot to see its row and position.";
+      clearHover();
     }
+
+    var lastRow = 0;
+    function clearHover() {
+      $("tip").style.display = "none";
+      if (ring) ring.setAttribute("visibility", "hidden");
+      if (lastRow && bands[lastRow]) {
+        bands[lastRow].setAttribute("visibility", "hidden");
+        rowLabels[lastRow].setAttribute("class", "rowlbl");
+        if (!rowLabels[lastRow].textContent) rowLabels[lastRow].textContent = "";
+      }
+      lastRow = 0;
+    }
+
+    function hover(target, evt) {
+      if (!target || !target.getAttribute || target.tagName !== "circle" || !target.hasAttribute("data-r")) {
+        clearHover();
+        return;
+      }
+      var r = parseInt(target.getAttribute("data-r"), 10);
+      var p = parseInt(target.getAttribute("data-p"), 10);
+      var odd = Pascal.isOdd(r, p);
+      if (lastRow && lastRow !== r) {
+        bands[lastRow].setAttribute("visibility", "hidden");
+        rowLabels[lastRow].setAttribute("class", "rowlbl");
+        if (!((lastRow % (geo.rows > 60 ? 5 : geo.rows > 30 ? 2 : 1) === 0) || lastRow === 1 || lastRow === geo.rows)) rowLabels[lastRow].textContent = "";
+      }
+      lastRow = r;
+      bands[r].setAttribute("visibility", "visible");
+      rowLabels[r].setAttribute("class", "rowlbl on");
+      rowLabels[r].textContent = r;
+      ring.setAttribute("cx", target.getAttribute("cx"));
+      ring.setAttribute("cy", target.getAttribute("cy"));
+      ring.setAttribute("visibility", "visible");
+
+      var txt = "Row " + r + " · Position " + p;
+      var parity = odd ? "Odd (yellow)" : "Even (red)";
+      $("readout").innerHTML = "<b>" + txt + "</b> &nbsp;|&nbsp; " + parity;
+
+      var tip = $("tip");
+      tip.innerHTML = "<b>Row " + r + "</b><br>Position " + p + "<br>" + parity;
+      tip.style.display = "block";
+      var box = $("stage").getBoundingClientRect();
+      var x = evt.clientX - box.left + 14, y = evt.clientY - box.top + 14;
+      if (x + tip.offsetWidth > box.width - 4) x = evt.clientX - box.left - tip.offsetWidth - 14;
+      if (y + tip.offsetHeight > box.height - 4) y = evt.clientY - box.top - tip.offsetHeight - 14;
+      tip.style.left = Math.max(4, x) + "px";
+      tip.style.top = Math.max(4, y) + "px";
+    }
+
+    $("tri").addEventListener("pointermove", function (e) { hover(e.target, e); });
+    $("tri").addEventListener("pointerdown", function (e) { hover(e.target, e); });
+    $("tri").addEventListener("pointerleave", clearHover);
+    $("colourOn").addEventListener("change", draw);
+    $("rows").addEventListener("keydown", function (e) { if (e.key === "Enter") draw(); });
 
     function makeLink() {
       var rows = parseInt($("rows").value, 10) || cfg.rows;

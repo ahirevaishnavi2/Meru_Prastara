@@ -39,8 +39,9 @@ You get a link such as `https://your-project.vercel.app`. Open it on a phone.
 ## Before the event
 
 1. Set `rows` in `config.js` (25, 37 or 43), or use `?rows=25` in the link.
-2. Open `/admin` to see the expected pattern. It shows how many phones turn
-   yellow and red. Save the picture to compare with your overhead photo.
+2. Open `/admin`, type the total rows and press Run. It draws the triangle as dots
+   (yellow odd, red even) with counts. Hover over or tap any dot to see its row and
+   position. Untick "Colour by odd / even" for plain dots.
 3. Test with a few phones. Check the colours in the real venue light.
 
 ## Using it
